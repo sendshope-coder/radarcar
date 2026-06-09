@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Radar de Oportunidades Veículos"
+version = "1.0.0"
+id = "artifacts/radar-veiculos"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19675
+
+[services.development]
+run = "pnpm --filter @workspace/radar-veiculos run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/radar-veiculos", "run", "build" ]
+publicDir = "artifacts/radar-veiculos/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19675"
+BASE_PATH = "/"

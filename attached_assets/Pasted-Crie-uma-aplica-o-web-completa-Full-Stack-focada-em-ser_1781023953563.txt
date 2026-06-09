@@ -1,0 +1,53 @@
+Crie uma aplicação web completa (Full-Stack) focada em ser um Web App Mobile-First (PWA) para monitoramento de processos judiciais. O objetivo do sistema é identificar oportunidades de negócio buscando veículos que são alvo de processos de busca e apreensão. 
+
+A aplicação DEVE usar dados reais e oficiais consumindo a API Pública do DataJud (CNJ). Não crie dados falsos (mock).
+
+### 1. Stack Tecnológica
+* Backend: Python com Flask.
+* Banco de Dados: SQLite (para armazenar processos e evitar duplicidade).
+* Frontend: HTML, JavaScript puro e Tailwind CSS (via CDN).
+* Agendador de Tarefas: Biblioteca `APScheduler` para rodar buscas em background.
+
+### 2. Design e UI/UX (Interface)
+* Estilo visual: Fundo dark (ex: `bg-gray-900`), tipografia limpa (sans-serif), elementos tecnológicos e minimalistas. Destaques em cores neon (ex: botões e contadores em verde esmeralda ou azul elétrico).
+* Layout 100% otimizado para celular (Mobile-First). Parecido com um aplicativo nativo.
+* Cabeçalho (Header) fixo no topo contendo:
+  1. O título do App: "Radar de Oportunidades VEÍCULOS".
+  2. Um contador grande em destaque mostrando o "Total de Processos Encontrados" (que se atualiza dinamicamente).
+* Abaixo do cabeçalho, um seletor de filtros estilo "pílulas" (chips) para os estados: SC, PR, SP, RS, e a opção "Todos".
+* A lista de processos deve ser exibida em cards (cartões) escuros (`bg-gray-800`), com bordas arredondadas e sombra suave.
+* Cada card na lista resumida deve mostrar apenas: Data do Ajuizamento, Estado, Número do Processo e um aviso visual (ex: tag) escrito "Busca e Apreensão".
+* Ao clicar em um card, deve abrir um Modal (ou Bottom Sheet) ocupando quase toda a tela, contendo os detalhes estratégicos: 
+  - Pólo Ativo (Banco/Financeira)
+  - Pólo Passivo (Devedor - alvo da nossa oportunidade)
+  - Resumo do assunto e tribunal.
+  - Um botão para fechar o modal.
+
+### 3. Regras de Negócio e Backend (Atenção Máxima)
+* Crie uma rotina com `APScheduler` que rode a cada 10 minutos.
+* Essa rotina deve consultar a API do DataJud usando requisições POST para os seguintes endpoints:
+  - SC: https://api-publica.datajud.cnj.jus.br/api_publica_tjsc/_search
+  - PR: https://api-publica.datajud.cnj.jus.br/api_publica_tjpr/_search
+  - SP: https://api-publica.datajud.cnj.jus.br/api_publica_tjsp/_search
+  - RS: https://api-publica.datajud.cnj.jus.br/api_publica_tjrs/_search
+* O Header de autenticação obrigatório para a requisição é:
+  `"Authorization": "APIKey cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw=="`
+* O Payload (body) da requisição deve usar a sintaxe do Elasticsearch para buscar apenas processos dos últimos 30 dias onde o assunto principal contenha a frase "Busca e Apreensão" E o termo "Veículo" (ou que pertençam à classe de Alienação Fiduciária). Exemplo de payload a ser adaptado no código:
+  {
+    "size": 50,
+    "query": {
+      "bool": {
+        "must": [
+          {"range": {"dataAjuizamento": {"gte": "now-30d/d"}}},
+          {"match_phrase": {"classe.nome": "Busca e Apreensão"}}
+        ]
+      }
+    },
+    "sort": [{"dataAjuizamento": {"order": "desc"}}]
+  }
+* Salve os resultados no SQLite. Ao inserir, use `INSERT OR IGNORE` baseado no número do processo para não criar registros duplicados a cada 10 minutos.
+* Crie uma rota na API do Flask (`/api/processos`) que o frontend irá consumir para listar os processos do SQLite. Esta rota deve aceitar o parâmetro de estado (UF) para filtragem e sempre retornar ordenado do mais novo para o mais antigo.
+* O frontend deve usar `fetch` para chamar esta rota a cada 1 minuto para manter a lista da tela atualizada sem precisar recarregar a página inteira.
+
+### 4. Entrega
+Gere os arquivos estruturados: `main.py` para o servidor backend, `database.db` (setup inicial via código) e `templates/index.html` contendo toda a estrutura Tailwind/JS para rodar perfeitamente no Replit. Inclua tratamento de erros (try/except) nas requisições da API para que o servidor não caia caso o CNJ demore a responder.
