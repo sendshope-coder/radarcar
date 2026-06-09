@@ -1,5 +1,4 @@
 import { db, processosTable, syncLogTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
 import { logger } from "./logger";
 
 const DATAJUD_API_KEY =
@@ -29,36 +28,14 @@ interface DataJudHit {
   _source: {
     numeroProcesso?: string;
     dataAjuizamento?: string;
+    // "tribunal" is a plain string code like "TJSC" in the real API
+    tribunal?: string;
     classeProcessual?: { nome?: string };
     classe?: { nome?: string };
     assuntos?: Array<{ nome?: string }>;
-    tribunal?: { nome?: string; sigla?: string };
-    partes?: Array<{
-      nome?: string;
-      tipoParte?: { nome?: string };
-    }>;
-  };
-}
-
-function extractPartes(partes: DataJudHit["_source"]["partes"]) {
-  const poloAtivo: string[] = [];
-  const poloPassivo: string[] = [];
-
-  if (!partes) return { poloAtivo: null, poloPassivo: null };
-
-  for (const parte of partes) {
-    const tipo = parte.tipoParte?.nome?.toLowerCase() ?? "";
-    const nome = parte.nome ?? "";
-    if (tipo.includes("ativo") || tipo.includes("autor") || tipo.includes("requerente") || tipo.includes("exequente") || tipo.includes("credor")) {
-      poloAtivo.push(nome);
-    } else if (tipo.includes("passivo") || tipo.includes("réu") || tipo.includes("reus") || tipo.includes("requerido") || tipo.includes("executado") || tipo.includes("devedor")) {
-      poloPassivo.push(nome);
-    }
-  }
-
-  return {
-    poloAtivo: poloAtivo.join("; ") || null,
-    poloPassivo: poloPassivo.join("; ") || null,
+    // orgaoJulgador.nome is the specific court section name
+    orgaoJulgador?: { nome?: string; codigo?: number | string; codigoMunicipioIBGE?: number };
+    // NOTE: "envolvidos" and "partes" are NOT returned by the DataJud public API
   };
 }
 
@@ -93,9 +70,19 @@ export async function syncUF(uf: string): Promise<number> {
     const numero = src.numeroProcesso;
     if (!numero) continue;
 
-    const { poloAtivo, poloPassivo } = extractPartes(src.partes);
+    // The DataJud public API does not expose participant names (envolvidos/partes)
+    const poloAtivo: string | null = null;
+    const poloPassivo: string | null = null;
+
     const assunto = src.assuntos?.[0]?.nome ?? null;
-    const tribunal = src.tribunal?.sigla ?? src.tribunal?.nome ?? null;
+
+    // orgaoJulgador.nome = specific court section; tribunal = plain string code ("TJSC")
+    const orgao = src.orgaoJulgador?.nome ?? null;
+    const tribunalCode = src.tribunal ?? null;
+    const tribunal = orgao
+      ? tribunalCode ? `${tribunalCode} — ${orgao}` : orgao
+      : tribunalCode;
+
     const classe = src.classe?.nome ?? src.classeProcessual?.nome ?? null;
 
     try {
@@ -111,12 +98,23 @@ export async function syncUF(uf: string): Promise<number> {
           tribunal,
           classe,
         })
-        .onConflictDoNothing()
+        // Update existing records so stale null values get corrected
+        .onConflictDoUpdate({
+          target: processosTable.numero,
+          set: {
+            poloAtivo,
+            poloPassivo,
+            assunto,
+            tribunal,
+            classe,
+            dataAjuizamento: src.dataAjuizamento ?? null,
+          },
+        })
         .returning({ id: processosTable.id });
 
       if (inserted.length > 0) novos++;
     } catch (err) {
-      logger.warn({ err, numero }, "Failed to insert processo");
+      logger.warn({ err, numero }, "Failed to insert/update processo");
     }
   }
 
