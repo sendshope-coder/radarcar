@@ -1,13 +1,12 @@
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose } from "@/components/ui/drawer";
 import { useGetProcesso, getGetProcessoQueryKey } from "@workspace/api-client-react";
-import { X, Building2, User, Scale, Gavel, Calendar } from "lucide-react";
+import { X, Scale, Gavel, Calendar, ExternalLink } from "lucide-react";
 import { format, parseISO, isValid } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 function formatDate(raw: string | null | undefined, pattern = "dd 'de' MMMM 'de' yyyy"): string {
   if (!raw) return "Data indisponível";
   try {
-    // DataJud compact format: "20260430234522" → "2026-04-30"
     const normalized = /^\d{14}$/.test(raw)
       ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`
       : raw.split("T")[0];
@@ -16,6 +15,54 @@ function formatDate(raw: string | null | undefined, pattern = "dd 'de' MMMM 'de'
   } catch {
     return "Data indisponível";
   }
+}
+
+// CNJ unified number: NNNNNNN-DD.AAAA.J.TT.OOOO (20 digits)
+function formatCNJ(numero: string): string {
+  const n = numero.replace(/\D/g, "");
+  if (n.length !== 20) return numero;
+  return `${n.slice(0, 7)}-${n.slice(7, 9)}.${n.slice(9, 13)}.${n.slice(13, 14)}.${n.slice(14, 16)}.${n.slice(16, 20)}`;
+}
+
+const COURT_META: Record<string, { label: string; system: string; url: (raw: string, fmt: string) => string }> = {
+  SC: {
+    label: "eProc TJSC",
+    system: "Tribunal de Justiça de Santa Catarina",
+    url: (raw) =>
+      `https://eproc.tjsc.jus.br/eproc/externo_controlador.php?acao=processo_seleciona_publica&num_processo=${raw}`,
+  },
+  RS: {
+    label: "eProc TJRS",
+    system: "Tribunal de Justiça do Rio Grande do Sul",
+    url: (raw) =>
+      `https://eproc.tjrs.jus.br/eproc/externo_controlador.php?acao=processo_seleciona_publica&num_processo=${raw}`,
+  },
+  SP: {
+    label: "eSAJ TJSP",
+    system: "Tribunal de Justiça de São Paulo",
+    url: (_, fmt) =>
+      `https://esaj.tjsp.jus.br/cpopg/show.do?processo.numero=${encodeURIComponent(fmt)}`,
+  },
+  PR: {
+    label: "Projudi TJPR",
+    system: "Tribunal de Justiça do Paraná",
+    url: (_, fmt) =>
+      `https://projudi.tjpr.jus.br/projudi/processo/buscaProcesso.do?_method=pesquisar&numeroProcesso=${encodeURIComponent(fmt)}`,
+  },
+};
+
+function getCourtUrl(uf: string, numero: string): { url: string; label: string; system: string } {
+  const raw = numero.replace(/\D/g, "");
+  const fmt = formatCNJ(numero);
+  const meta = COURT_META[uf];
+  if (!meta) {
+    return {
+      url: `https://www.cnj.jus.br/pje/`,
+      label: "CNJ PJe",
+      system: "Portal CNJ",
+    };
+  }
+  return { url: meta.url(raw, fmt), label: meta.label, system: meta.system };
 }
 
 interface ProcessSheetProps {
@@ -28,8 +75,8 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
   const { data: processo, isLoading } = useGetProcesso(processoId ?? 0, {
     query: {
       enabled: !!processoId && open,
-      queryKey: getGetProcessoQueryKey(processoId ?? 0)
-    }
+      queryKey: getGetProcessoQueryKey(processoId ?? 0),
+    },
   });
 
   return (
@@ -40,8 +87,8 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
             Detalhes do Processo
           </DrawerTitle>
           {processo && (
-            <div className="text-lg font-mono font-bold text-foreground mt-1">
-              {processo.numero}
+            <div className="text-lg font-mono font-bold text-foreground mt-1 pr-10">
+              {formatCNJ(processo.numero)}
             </div>
           )}
           <DrawerClose className="absolute right-4 top-4 p-2 text-muted-foreground hover:text-foreground transition-colors rounded-full bg-secondary">
@@ -52,7 +99,7 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
         <div className="p-4 overflow-y-auto">
           {isLoading ? (
             <div className="space-y-4 animate-pulse">
-              {[1, 2, 3, 4].map(i => (
+              {[1, 2, 3].map((i) => (
                 <div key={i} className="flex flex-col gap-2">
                   <div className="h-4 w-24 bg-secondary rounded" />
                   <div className="h-10 w-full bg-secondary rounded" />
@@ -60,54 +107,78 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
               ))}
             </div>
           ) : processo ? (
-            <div className="space-y-6">
-              
-              <div className="flex items-center gap-3 bg-secondary/50 p-4 rounded-xl border border-border">
-                <div className="p-2 bg-primary/10 rounded-lg text-primary">
-                  <Building2 size={20} />
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Polo Ativo (Credor)</span>
-                  <span className="text-sm font-medium">{processo.poloAtivo || "Não informado"}</span>
-                </div>
-              </div>
+            <div className="space-y-4">
 
-              <div className="flex items-center gap-3 bg-secondary/50 p-4 rounded-xl border border-border">
-                <div className="p-2 bg-destructive/10 rounded-lg text-destructive">
-                  <User size={20} />
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Polo Passivo (Devedor)</span>
-                  <span className="text-sm font-medium">{processo.poloPassivo || "Não informado"}</span>
-                </div>
-              </div>
+              {/* Primary action — open in official court portal */}
+              {(() => {
+                const court = getCourtUrl(processo.uf, processo.numero);
+                return (
+                  <a
+                    href={court.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between w-full gap-4 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 active:bg-primary/30 px-5 py-4 transition-colors group"
+                  >
+                    <div className="flex flex-col gap-0.5 text-left">
+                      <span className="text-[10px] uppercase tracking-widest font-bold text-primary/70">
+                        Consultar processo completo
+                      </span>
+                      <span className="text-base font-bold text-primary leading-tight">
+                        {court.label}
+                      </span>
+                      <span className="text-xs text-muted-foreground leading-snug">
+                        {court.system}
+                      </span>
+                    </div>
+                    <div className="shrink-0 p-2.5 rounded-lg bg-primary/20 text-primary group-hover:bg-primary/30 transition-colors">
+                      <ExternalLink size={20} strokeWidth={2.5} />
+                    </div>
+                  </a>
+                );
+              })()}
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1 p-3 rounded-lg border border-border">
+              {/* Assunto + Tribunal */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1 p-3 rounded-lg border border-border bg-secondary/30">
                   <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                    <Scale size={14} />
+                    <Scale size={13} />
                     <span className="text-[10px] uppercase font-bold tracking-wider">Assunto</span>
                   </div>
-                  <span className="text-sm font-medium leading-tight">{processo.assunto || "Não informado"}</span>
+                  <span className="text-sm font-medium leading-tight">
+                    {processo.assunto || "Não informado"}
+                  </span>
                 </div>
 
-                <div className="flex flex-col gap-1 p-3 rounded-lg border border-border">
+                <div className="flex flex-col gap-1 p-3 rounded-lg border border-border bg-secondary/30">
                   <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                    <Gavel size={14} />
-                    <span className="text-[10px] uppercase font-bold tracking-wider">Tribunal</span>
+                    <Gavel size={13} />
+                    <span className="text-[10px] uppercase font-bold tracking-wider">Vara / Órgão</span>
                   </div>
-                  <span className="text-sm font-medium leading-tight">{processo.tribunal || "Não informado"}</span>
+                  <span className="text-sm font-medium leading-tight">
+                    {processo.tribunal
+                      ? processo.tribunal.includes("—")
+                        ? processo.tribunal.split("—")[1].trim()
+                        : processo.tribunal
+                      : "Não informado"}
+                  </span>
                   <span className="text-xs text-primary font-bold">{processo.uf}</span>
                 </div>
               </div>
 
-              {processo.dataAjuizamento && (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Calendar size={14} />
-                  <span>Ajuizado em {formatDate(processo.dataAjuizamento)}</span>
+              {/* Classe */}
+              {processo.classe && (
+                <div className="px-3 py-2 rounded-lg border border-border bg-secondary/30 text-sm text-muted-foreground">
+                  <span className="font-semibold text-foreground">{processo.classe}</span>
                 </div>
               )}
 
+              {/* Date */}
+              {processo.dataAjuizamento && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
+                  <Calendar size={13} />
+                  <span>Ajuizado em {formatDate(processo.dataAjuizamento)}</span>
+                </div>
+              )}
             </div>
           ) : (
             <div className="text-center py-10 text-muted-foreground">
