@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose } from "@/components/ui/drawer";
 import { useGetProcesso, getGetProcessoQueryKey } from "@workspace/api-client-react";
-import { X, Scale, Gavel, Calendar, ExternalLink } from "lucide-react";
+import { X, Scale, Gavel, Calendar, ExternalLink, Copy, Check } from "lucide-react";
 import { format, parseISO, isValid } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -72,12 +73,22 @@ interface ProcessSheetProps {
 }
 
 export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetProps) {
+  const [copied, setCopied] = useState(false);
+
   const { data: processo, isLoading } = useGetProcesso(processoId ?? 0, {
     query: {
       enabled: !!processoId && open,
       queryKey: getGetProcessoQueryKey(processoId ?? 0),
     },
   });
+
+  function copyNumber() {
+    if (!processo) return;
+    navigator.clipboard.writeText(formatCNJ(processo.numero)).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -87,9 +98,23 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
             Detalhes do Processo
           </DrawerTitle>
           {processo && (
-            <div className="text-lg font-mono font-bold text-foreground mt-1 pr-10">
-              {formatCNJ(processo.numero)}
-            </div>
+            <button
+              onClick={copyNumber}
+              className="flex items-center gap-2 mt-1 pr-10 group text-left"
+              title="Toque para copiar"
+            >
+              <span className="text-lg font-mono font-bold text-foreground group-active:text-primary transition-colors">
+                {formatCNJ(processo.numero)}
+              </span>
+              <span className={`shrink-0 transition-all duration-200 ${copied ? "text-primary scale-110" : "text-muted-foreground/50 group-hover:text-muted-foreground"}`}>
+                {copied ? <Check size={15} strokeWidth={2.5} /> : <Copy size={15} />}
+              </span>
+              {copied && (
+                <span className="text-[10px] font-bold text-primary uppercase tracking-wider animate-in fade-in slide-in-from-bottom-1 duration-150">
+                  Copiado!
+                </span>
+              )}
+            </button>
           )}
           <DrawerClose className="absolute right-4 top-4 p-2 text-muted-foreground hover:text-foreground transition-colors rounded-full bg-secondary">
             <X size={16} />
