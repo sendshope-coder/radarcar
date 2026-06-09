@@ -1,8 +1,22 @@
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose } from "@/components/ui/drawer";
 import { useGetProcesso, getGetProcessoQueryKey } from "@workspace/api-client-react";
 import { X, Building2, User, Scale, Gavel, Calendar } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO, isValid } from "date-fns";
 import { ptBR } from "date-fns/locale";
+
+function formatDate(raw: string | null | undefined, pattern = "dd 'de' MMMM 'de' yyyy"): string {
+  if (!raw) return "Data indisponível";
+  try {
+    // DataJud compact format: "20260430234522" → "2026-04-30"
+    const normalized = /^\d{14}$/.test(raw)
+      ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`
+      : raw.split("T")[0];
+    const parsed = parseISO(normalized);
+    return isValid(parsed) ? format(parsed, pattern, { locale: ptBR }) : "Data indisponível";
+  } catch {
+    return "Data indisponível";
+  }
+}
 
 interface ProcessSheetProps {
   processoId: number | null;
@@ -90,7 +104,7 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
               {processo.dataAjuizamento && (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Calendar size={14} />
-                  <span>Ajuizado em {format(new Date(processo.dataAjuizamento), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}</span>
+                  <span>Ajuizado em {formatDate(processo.dataAjuizamento)}</span>
                 </div>
               )}
 
