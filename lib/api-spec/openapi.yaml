@@ -105,6 +105,33 @@ paths:
         "404":
           description: Não encontrado
 
+  /processos/{id}/financeira:
+    patch:
+      operationId: tagProcessoFinanceira
+      tags: [processos]
+      summary: Marcar ou remover a financeira (tag manual) de um processo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TagFinanceiraBody"
+      responses:
+        "200":
+          description: Processo atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Processo"
+        "404":
+          description: Não encontrado
+
 components:
   schemas:
     HealthStatus:
@@ -183,6 +210,14 @@ components:
         - porUF
         - ultimaSincronizacao
         - sincronizacaoEmAndamento
+
+    TagFinanceiraBody:
+      type: object
+      properties:
+        financeira:
+          type: ["string", "null"]
+      required:
+        - financeira
 
     SyncResult:
       type: object

@@ -90,3 +90,29 @@ export const GetProcessoResponse = zod.object({
 })
 
 
+/**
+ * @summary Marcar ou remover a financeira (tag manual) de um processo
+ */
+export const TagProcessoFinanceiraParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const TagProcessoFinanceiraBody = zod.object({
+  "financeira": zod.string().nullable()
+})
+
+export const TagProcessoFinanceiraResponse = zod.object({
+  "id": zod.number(),
+  "numero": zod.string(),
+  "uf": zod.string(),
+  "dataAjuizamento": zod.string().nullish(),
+  "poloAtivo": zod.string().nullish(),
+  "poloPassivo": zod.string().nullish(),
+  "assunto": zod.string().nullish(),
+  "tribunal": zod.string().nullish(),
+  "classe": zod.string().nullish(),
+  "financeira": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+
+

@@ -25,11 +25,12 @@ import type {
   Processo,
   ProcessoList,
   ProcessosStats,
-  SyncResult
+  SyncResult,
+  TagFinanceiraBody
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
-import type { ErrorType } from '../custom-fetch';
+import type { ErrorType , BodyType } from '../custom-fetch';
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -424,4 +425,76 @@ export function useGetProcesso<TData = Awaited<ReturnType<typeof getProcesso>>, 
 
 
 
+
+export const getTagProcessoFinanceiraUrl = (id: number,) => {
+
+
+
+
+  return `/api/processos/${id}/financeira`
+}
+
+/**
+ * @summary Marcar ou remover a financeira (tag manual) de um processo
+ */
+export const tagProcessoFinanceira = async (id: number,
+    tagFinanceiraBody: TagFinanceiraBody, options?: RequestInit): Promise<Processo> => {
+
+  return customFetch<Processo>(getTagProcessoFinanceiraUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      tagFinanceiraBody,)
+  }
+);}
+
+
+
+
+export const getTagProcessoFinanceiraMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tagProcessoFinanceira>>, TError,{id: number;data: BodyType<TagFinanceiraBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof tagProcessoFinanceira>>, TError,{id: number;data: BodyType<TagFinanceiraBody>}, TContext> => {
+
+const mutationKey = ['tagProcessoFinanceira'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof tagProcessoFinanceira>>, {id: number;data: BodyType<TagFinanceiraBody>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  tagProcessoFinanceira(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TagProcessoFinanceiraMutationResult = NonNullable<Awaited<ReturnType<typeof tagProcessoFinanceira>>>
+    export type TagProcessoFinanceiraMutationBody = BodyType<TagFinanceiraBody>
+    export type TagProcessoFinanceiraMutationError = ErrorType<void>
+
+    /**
+ * @summary Marcar ou remover a financeira (tag manual) de um processo
+ */
+export const useTagProcessoFinanceira = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tagProcessoFinanceira>>, TError,{id: number;data: BodyType<TagFinanceiraBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof tagProcessoFinanceira>>,
+        TError,
+        {id: number;data: BodyType<TagFinanceiraBody>},
+        TContext
+      > => {
+      return useMutation(getTagProcessoFinanceiraMutationOptions(options));
+    }
 

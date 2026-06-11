@@ -1,9 +1,23 @@
 import { useState } from "react";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose } from "@/components/ui/drawer";
-import { useGetProcesso, getGetProcessoQueryKey } from "@workspace/api-client-react";
-import { X, Scale, Gavel, Calendar, ExternalLink, Copy, Check } from "lucide-react";
+import { useGetProcesso, useTagProcessoFinanceira, getGetProcessoQueryKey, getListProcessosQueryKey } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { X, Scale, Gavel, Calendar, ExternalLink, Copy, Check, Truck, Tag, XCircle } from "lucide-react";
 import { format, parseISO, isValid } from "date-fns";
 import { ptBR } from "date-fns/locale";
+
+const FINANCEIRAS_OPCOES = [
+  "Scania",
+  "Mercedes-Benz",
+  "Volvo",
+  "Volkswagen",
+  "Iveco/CNH",
+  "Daycoval",
+  "Santander",
+  "Bradesco",
+  "Safra",
+  "Itaú",
+];
 
 function formatDate(raw: string | null | undefined, pattern = "dd 'de' MMMM 'de' yyyy"): string {
   if (!raw) return "Data indisponível";
@@ -18,7 +32,6 @@ function formatDate(raw: string | null | undefined, pattern = "dd 'de' MMMM 'de'
   }
 }
 
-// CNJ unified number: NNNNNNN-DD.AAAA.J.TT.OOOO (20 digits)
 function formatCNJ(numero: string): string {
   const n = numero.replace(/\D/g, "");
   if (n.length !== 20) return numero;
@@ -56,13 +69,7 @@ function getCourtUrl(uf: string, numero: string): { url: string; label: string; 
   const raw = numero.replace(/\D/g, "");
   const fmt = formatCNJ(numero);
   const meta = COURT_META[uf];
-  if (!meta) {
-    return {
-      url: `https://www.cnj.jus.br/pje/`,
-      label: "CNJ PJe",
-      system: "Portal CNJ",
-    };
-  }
+  if (!meta) return { url: `https://www.cnj.jus.br/pje/`, label: "CNJ PJe", system: "Portal CNJ" };
   return { url: meta.url(raw, fmt), label: meta.label, system: meta.system };
 }
 
@@ -74,11 +81,25 @@ interface ProcessSheetProps {
 
 export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetProps) {
   const [copied, setCopied] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: processo, isLoading } = useGetProcesso(processoId ?? 0, {
     query: {
       enabled: !!processoId && open,
       queryKey: getGetProcessoQueryKey(processoId ?? 0),
+    },
+  });
+
+  const tagMutation = useTagProcessoFinanceira({
+    mutation: {
+      onSuccess: (updated) => {
+        // Refresh this process in cache
+        queryClient.setQueryData(getGetProcessoQueryKey(updated.id), updated);
+        // Invalidate all list queries so cards update
+        queryClient.invalidateQueries({ queryKey: getListProcessosQueryKey() });
+        setPickerOpen(false);
+      },
     },
   });
 
@@ -90,8 +111,20 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
     });
   }
 
+  function selectFinanceira(nome: string) {
+    if (!processo) return;
+    tagMutation.mutate({ id: processo.id, data: { financeira: nome } });
+  }
+
+  function removeTag() {
+    if (!processo) return;
+    tagMutation.mutate({ id: processo.id, data: { financeira: null } });
+  }
+
+  const isTagging = tagMutation.isPending;
+
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={(o) => { if (!o) setPickerOpen(false); onOpenChange(o); }}>
       <DrawerContent className="bg-card border-border h-[90vh]">
         <DrawerHeader className="border-b border-border pb-4 relative text-left">
           <DrawerTitle className="text-sm font-mono text-muted-foreground uppercase tracking-wider">
@@ -211,6 +244,64 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
                   <span>Ajuizado em {formatDate(processo.dataAjuizamento)}</span>
                 </div>
               )}
+
+              {/* ── Manual financeira tagging ── */}
+              <div className="border-t border-border pt-4 mt-2">
+                {processo.financeira ? (
+                  // Already tagged — show remove button
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Tag size={13} className="text-amber-400" />
+                      <span>Tag manual aplicada</span>
+                    </div>
+                    <button
+                      onClick={removeTag}
+                      disabled={isTagging}
+                      className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-red-400 transition-colors disabled:opacity-40"
+                    >
+                      <XCircle size={14} />
+                      Remover tag
+                    </button>
+                  </div>
+                ) : (
+                  // Not tagged — show tag button + picker
+                  <>
+                    <button
+                      onClick={() => setPickerOpen((v) => !v)}
+                      disabled={isTagging}
+                      className={`flex items-center justify-between w-full gap-3 rounded-xl border px-4 py-3 transition-colors disabled:opacity-40 ${
+                        pickerOpen
+                          ? "border-amber-500/40 bg-amber-950/20 text-amber-300"
+                          : "border-dashed border-border bg-secondary/20 hover:border-amber-500/30 hover:bg-amber-950/10 text-muted-foreground hover:text-amber-300"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Truck size={15} />
+                        <span className="text-xs font-bold uppercase tracking-wider">
+                          Marcar como Pesado
+                        </span>
+                      </div>
+                      <span className="text-[10px] opacity-60">{pickerOpen ? "▲ fechar" : "▼ selecionar"}</span>
+                    </button>
+
+                    {pickerOpen && (
+                      <div className="mt-3 grid grid-cols-2 gap-2 animate-in fade-in slide-in-from-top-2 duration-150">
+                        {FINANCEIRAS_OPCOES.map((nome) => (
+                          <button
+                            key={nome}
+                            onClick={() => selectFinanceira(nome)}
+                            disabled={isTagging}
+                            className="flex items-center justify-center px-3 py-2.5 rounded-lg border border-amber-500/20 bg-amber-950/10 hover:bg-amber-950/30 hover:border-amber-500/40 text-amber-300/80 hover:text-amber-300 text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-40"
+                          >
+                            {isTagging ? "..." : nome}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
             </div>
           ) : (
             <div className="text-center py-10 text-muted-foreground">

@@ -14,3 +14,4 @@ export * from './processoList';
 export * from './processosStats';
 export * from './processosStatsPorUF';
 export * from './syncResult';
+export * from './tagFinanceiraBody';

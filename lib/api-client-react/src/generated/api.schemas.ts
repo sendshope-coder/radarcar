@@ -47,6 +47,11 @@ export interface ProcessosStats {
   sincronizacaoEmAndamento: boolean;
 }
 
+export interface TagFinanceiraBody {
+  /** @nullable */
+  financeira: string | null;
+}
+
 export interface SyncResult {
   message: string;
   novosProcessos: number;

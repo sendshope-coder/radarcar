@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, processosTable, syncLogTable } from "@workspace/db";
-import { eq, desc, count, sql } from "drizzle-orm";
-import { syncAll, syncInProgress, lastSyncTime } from "../lib/datajud";
+import { eq, desc, count } from "drizzle-orm";
+import { syncAll, syncInProgress } from "../lib/datajud";
 import {
   ListProcessosQueryParams,
   GetProcessoParams,
@@ -104,6 +104,35 @@ router.get("/processos/:id", async (req, res) => {
     }
 
     return res.json(processo);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.patch("/processos/:id/financeira", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ error: "Invalid ID" });
+    }
+
+    const { financeira } = req.body as { financeira?: unknown };
+    if (financeira !== null && typeof financeira !== "string") {
+      return res.status(400).json({ error: "financeira deve ser string ou null" });
+    }
+
+    const [updated] = await db
+      .update(processosTable)
+      .set({ financeira: (financeira as string | null) })
+      .where(eq(processosTable.id, id))
+      .returning();
+
+    if (!updated) {
+      return res.status(404).json({ error: "Processo não encontrado" });
+    }
+
+    return res.json(updated);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: "Internal server error" });
