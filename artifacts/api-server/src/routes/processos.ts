@@ -44,12 +44,18 @@ router.get("/processos", async (req, res) => {
 
 router.get("/processos/stats", async (_req, res) => {
   try {
-    const [totalResult, byUF] = await Promise.all([
+    const [totalResult, byUF, lastSync] = await Promise.all([
       db.select({ count: count() }).from(processosTable),
       db
         .select({ uf: processosTable.uf, count: count() })
         .from(processosTable)
         .groupBy(processosTable.uf),
+      db
+        .select({ syncedAt: syncLogTable.syncedAt })
+        .from(syncLogTable)
+        .where(eq(syncLogTable.status, "ok"))
+        .orderBy(desc(syncLogTable.syncedAt))
+        .limit(1),
     ]);
 
     const total = totalResult[0]?.count ?? 0;
@@ -61,7 +67,7 @@ router.get("/processos/stats", async (_req, res) => {
     return res.json({
       total,
       porUF,
-      ultimaSincronizacao: lastSyncTime,
+      ultimaSincronizacao: lastSync[0]?.syncedAt?.toISOString() ?? null,
       sincronizacaoEmAndamento: syncInProgress,
     });
   } catch (err) {

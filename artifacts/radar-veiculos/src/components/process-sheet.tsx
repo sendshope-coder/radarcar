@@ -138,11 +138,11 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
               {(() => {
                 const court = getCourtUrl(processo.uf, processo.numero);
                 return (
-                  <a
-                    href={court.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-between w-full gap-4 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 active:bg-primary/30 px-5 py-4 transition-colors group"
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => window.open(court.url, "_blank", "noopener,noreferrer")}
+                    className="flex items-center justify-between w-full gap-4 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 active:bg-primary/30 px-5 py-4 transition-colors group cursor-pointer"
                   >
                     <div className="flex flex-col gap-0.5 text-left">
                       <span className="text-[10px] uppercase tracking-widest font-bold text-primary/70">
@@ -158,7 +158,7 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
                     <div className="shrink-0 p-2.5 rounded-lg bg-primary/20 text-primary group-hover:bg-primary/30 transition-colors">
                       <ExternalLink size={20} strokeWidth={2.5} />
                     </div>
-                  </a>
+                  </button>
                 );
               })()}
 

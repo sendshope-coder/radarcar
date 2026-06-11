@@ -22,7 +22,7 @@ function App() {
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <div className="dark min-h-[100dvh] w-full flex justify-center bg-black">
-            <div className="w-full max-w-[430px] min-h-[100dvh] bg-background relative overflow-hidden shadow-2xl">
+            <div className="w-full max-w-[430px] min-h-[100dvh] bg-background relative shadow-2xl">
               <Router />
             </div>
           </div>
