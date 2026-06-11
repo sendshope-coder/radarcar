@@ -22,5 +22,7 @@ export interface Processo {
   tribunal?: string | null;
   /** @nullable */
   classe?: string | null;
+  /** @nullable */
+  financeira?: string | null;
   createdAt: string;
 }

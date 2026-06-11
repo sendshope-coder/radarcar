@@ -136,6 +136,8 @@ components:
           type: ["string", "null"]
         classe:
           type: ["string", "null"]
+        financeira:
+          type: ["string", "null"]
         createdAt:
           type: string
       required:

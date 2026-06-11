@@ -1,4 +1,5 @@
 import { db, processosTable, syncLogTable } from "@workspace/db";
+import { eq, inArray } from "drizzle-orm";
 import { logger } from "./logger";
 
 const DATAJUD_API_KEY =
@@ -11,58 +12,106 @@ const ENDPOINTS: Record<string, string> = {
   RS: "https://api-publica.datajud.cnj.jus.br/api_publica_tjrs/_search",
 };
 
-const PAYLOAD = {
+// Target financeiras for heavy vehicles — searched via partes.nome in DataJud
+export const FINANCEIRAS = [
+  { nome: "Scania",        termos: ["BANCO SCANIA", "SCANIA S.A.", "SCANIA"] },
+  { nome: "Mercedes-Benz", termos: ["BANCO MERCEDES-BENZ", "MERCEDES-BENZ DO BRASIL"] },
+  { nome: "Volvo",         termos: ["BANCO VOLVO", "VOLVO ADMINISTRADORA", "VOLVO DO BRASIL"] },
+  { nome: "Volkswagen",    termos: ["BANCO VOLKSWAGEN", "VW BANK"] },
+  { nome: "Iveco/CNH",     termos: ["BANCO CNH INDUSTRIAL", "CNH INDUSTRIAL CAPITAL", "IVECO"] },
+  { nome: "Daycoval",      termos: ["BANCO DAYCOVAL", "DAYCOVAL"] },
+  { nome: "Santander",     termos: ["SANTANDER FINANCIAMENTOS", "AYMORÉ CRÉDITO"] },
+  { nome: "Bradesco",      termos: ["BANCO BRADESCO FINANCIAMENTOS", "BRADESCO FINANCIAMENTOS"] },
+  { nome: "Safra",         termos: ["BANCO SAFRA"] },
+  { nome: "Itaú",          termos: ["BANCO ITAUCARD", "ITAUCARD", "ITAÚ UNIBANCO"] },
+];
+
+// Build a reusable class filter (Busca e Apreensão OR Alienação Fiduciária)
+const classeFilter = {
+  bool: {
+    should: [
+      { match_phrase: { "classe.nome": "Busca e Apreensão" } },
+      { match_phrase: { "classe.nome": "Busca e Apreensão em Alienação Fiduciária" } },
+      { match_phrase: { "classe.nome": "Alienação Fiduciária" } },
+    ],
+    minimum_should_match: 1,
+  },
+};
+
+// General payload — fetches all Busca/Apreensão + Alienação Fiduciária from last 30d
+const MAIN_PAYLOAD = {
   size: 50,
   query: {
     bool: {
       must: [
         { range: { dataAjuizamento: { gte: "now-30d/d" } } },
-        { match_phrase: { "classe.nome": "Busca e Apreensão" } },
+        classeFilter,
       ],
     },
   },
   sort: [{ dataAjuizamento: { order: "desc" } }],
 };
 
+// Per-financeira payload — identifies processes involving specific lenders via partes.nome
+function buildFinanceiraPayload(financeira: (typeof FINANCEIRAS)[number]) {
+  return {
+    size: 100,
+    _source: ["numeroProcesso"],
+    query: {
+      bool: {
+        must: [
+          { range: { dataAjuizamento: { gte: "now-30d/d" } } },
+          classeFilter,
+          {
+            bool: {
+              should: financeira.termos.map((t) => ({
+                match_phrase: { "partes.nome": t },
+              })),
+              minimum_should_match: 1,
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+
 interface DataJudHit {
   _source: {
     numeroProcesso?: string;
     dataAjuizamento?: string;
-    // "tribunal" is a plain string code like "TJSC" in the real API
     tribunal?: string;
     classeProcessual?: { nome?: string };
     classe?: { nome?: string };
     assuntos?: Array<{ nome?: string }>;
-    // orgaoJulgador.nome is the specific court section name
     orgaoJulgador?: { nome?: string; codigo?: number | string; codigoMunicipioIBGE?: number };
-    // NOTE: "envolvidos" and "partes" are NOT returned by the DataJud public API
   };
 }
 
-export let syncInProgress = false;
-export let lastSyncTime: string | null = null;
-
-export async function syncUF(uf: string): Promise<number> {
-  const endpoint = ENDPOINTS[uf];
-  if (!endpoint) throw new Error(`Unknown UF: ${uf}`);
-
+async function datajudPost(endpoint: string, payload: object, timeoutMs = 30_000): Promise<DataJudHit[]> {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: DATAJUD_API_KEY,
     },
-    body: JSON.stringify(PAYLOAD),
-    signal: AbortSignal.timeout(30_000),
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
-  if (!response.ok) {
-    throw new Error(`DataJud responded ${response.status} for ${uf}`);
-  }
+  if (!response.ok) throw new Error(`DataJud ${response.status}`);
 
   const data = (await response.json()) as { hits?: { hits?: DataJudHit[] } };
-  const hits = data?.hits?.hits ?? [];
+  return data?.hits?.hits ?? [];
+}
 
+export let syncInProgress = false;
+
+export async function syncUF(uf: string): Promise<number> {
+  const endpoint = ENDPOINTS[uf];
+  if (!endpoint) throw new Error(`Unknown UF: ${uf}`);
+
+  const hits = await datajudPost(endpoint, MAIN_PAYLOAD);
   let novos = 0;
 
   for (const hit of hits) {
@@ -70,62 +119,67 @@ export async function syncUF(uf: string): Promise<number> {
     const numero = src.numeroProcesso;
     if (!numero) continue;
 
-    // The DataJud public API does not expose participant names (envolvidos/partes)
-    const poloAtivo: string | null = null;
-    const poloPassivo: string | null = null;
-
     const assunto = src.assuntos?.[0]?.nome ?? null;
-
-    // orgaoJulgador.nome = specific court section; tribunal = plain string code ("TJSC")
     const orgao = src.orgaoJulgador?.nome ?? null;
     const tribunalCode = src.tribunal ?? null;
     const tribunal = orgao
       ? tribunalCode ? `${tribunalCode} — ${orgao}` : orgao
       : tribunalCode;
-
     const classe = src.classe?.nome ?? src.classeProcessual?.nome ?? null;
 
     try {
       const inserted = await db
         .insert(processosTable)
-        .values({
-          numero,
-          uf,
-          dataAjuizamento: src.dataAjuizamento ?? null,
-          poloAtivo,
-          poloPassivo,
-          assunto,
-          tribunal,
-          classe,
-        })
-        // Update existing records so stale null values get corrected
+        .values({ numero, uf, dataAjuizamento: src.dataAjuizamento ?? null, assunto, tribunal, classe })
         .onConflictDoUpdate({
           target: processosTable.numero,
-          set: {
-            poloAtivo,
-            poloPassivo,
-            assunto,
-            tribunal,
-            classe,
-            dataAjuizamento: src.dataAjuizamento ?? null,
-          },
+          set: { assunto, tribunal, classe, dataAjuizamento: src.dataAjuizamento ?? null },
+          // Note: financeira is intentionally NOT overwritten here — set by syncFinanceiras()
         })
         .returning({ id: processosTable.id });
 
       if (inserted.length > 0) novos++;
     } catch (err) {
-      logger.warn({ err, numero }, "Failed to insert/update processo");
+      logger.warn({ err, numero }, "Failed to insert processo");
     }
   }
 
-  await db.insert(syncLogTable).values({
-    uf,
-    novosProcessos: novos,
-    status: "ok",
-  });
-
-  logger.info({ uf, novos }, "DataJud sync completed for UF");
+  await db.insert(syncLogTable).values({ uf, novosProcessos: novos, status: "ok" });
+  logger.info({ uf, novos }, "General sync completed for UF");
   return novos;
+}
+
+// Tag processes by financeira using targeted partes.nome queries
+// Runs all financeiras for a UF in parallel with a short timeout
+async function syncFinanceirasUF(uf: string): Promise<void> {
+  const endpoint = ENDPOINTS[uf];
+  if (!endpoint) return;
+
+  await Promise.allSettled(
+    FINANCEIRAS.map(async (financeira) => {
+      try {
+        // Short 12s timeout — financeira queries are best-effort
+        const hits = await datajudPost(endpoint, buildFinanceiraPayload(financeira), 12_000);
+        if (!hits.length) return;
+
+        const numeros = hits
+          .map((h) => h._source?.numeroProcesso)
+          .filter((n): n is string => !!n);
+
+        if (!numeros.length) return;
+
+        await db
+          .update(processosTable)
+          .set({ financeira: financeira.nome })
+          .where(inArray(processosTable.numero, numeros));
+
+        logger.info({ uf, financeira: financeira.nome, tagged: numeros.length }, "Tagged financeira");
+      } catch (err) {
+        // Non-fatal — log at debug level to reduce noise for expected timeouts
+        logger.debug({ uf, financeira: financeira.nome }, "Financeira tag query skipped (timeout/no data)");
+      }
+    })
+  );
 }
 
 export async function syncAll(): Promise<number> {
@@ -139,25 +193,33 @@ export async function syncAll(): Promise<number> {
 
   try {
     const ufs = Object.keys(ENDPOINTS);
+
+    // General sync — fetch all Busca e Apreensão / Alienação Fiduciária processes
     for (const uf of ufs) {
       try {
-        const novos = await syncUF(uf);
-        totalNovos += novos;
+        totalNovos += await syncUF(uf);
       } catch (err) {
-        logger.error({ err, uf }, "Error syncing UF");
+        logger.error({ err, uf }, "Error in general sync for UF");
         await db.insert(syncLogTable).values({
-          uf,
-          novosProcessos: 0,
-          status: "error",
+          uf, novosProcessos: 0, status: "error",
           error: err instanceof Error ? err.message : String(err),
         });
       }
     }
-    lastSyncTime = new Date().toISOString();
-    logger.info({ totalNovos }, "Full DataJud sync completed");
+
+    // NOTE: Financeira tagging via DataJud public API is not possible.
+    // The public API (api-publica.datajud.cnj.jus.br) does NOT index partes.nome
+    // or any participant data — confirmed by direct testing.
+    // The FINANCEIRAS list and syncFinanceirasUF() are preserved for future use
+    // with an authenticated DataJud source or court-specific enrichment.
+    logger.info({ totalNovos }, "Full sync completed");
   } finally {
     syncInProgress = false;
   }
 
   return totalNovos;
 }
+
+// Exported for future use — tags processes by querying partes.nome per financeira.
+// Currently no-op on the DataJud public API (partes is not indexed).
+export { syncFinanceirasUF };

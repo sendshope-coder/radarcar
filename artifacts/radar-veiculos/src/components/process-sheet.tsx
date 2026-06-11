@@ -190,12 +190,19 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
                 </div>
               </div>
 
-              {/* Classe */}
-              {processo.classe && (
-                <div className="px-3 py-2 rounded-lg border border-border bg-secondary/30 text-sm text-muted-foreground">
-                  <span className="font-semibold text-foreground">{processo.classe}</span>
-                </div>
-              )}
+              {/* Financeira / Classe badges */}
+              <div className="flex flex-wrap gap-2">
+                {processo.financeira && (
+                  <div className="inline-flex items-center bg-amber-500/15 text-amber-400 border border-amber-500/25 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider">
+                    Pesado — {processo.financeira}
+                  </div>
+                )}
+                {processo.classe && (
+                  <div className="inline-flex items-center px-3 py-1.5 rounded-lg border border-border bg-secondary/30 text-xs font-semibold text-foreground">
+                    {processo.classe}
+                  </div>
+                )}
+              </div>
 
               {/* Date */}
               {processo.dataAjuizamento && (

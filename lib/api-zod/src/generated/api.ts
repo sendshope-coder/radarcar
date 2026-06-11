@@ -39,6 +39,7 @@ export const ListProcessosResponse = zod.object({
   "assunto": zod.string().nullish(),
   "tribunal": zod.string().nullish(),
   "classe": zod.string().nullish(),
+  "financeira": zod.string().nullish(),
   "createdAt": zod.string()
 })),
   "total": zod.number(),
@@ -84,6 +85,7 @@ export const GetProcessoResponse = zod.object({
   "assunto": zod.string().nullish(),
   "tribunal": zod.string().nullish(),
   "classe": zod.string().nullish(),
+  "financeira": zod.string().nullish(),
   "createdAt": zod.string()
 })
 

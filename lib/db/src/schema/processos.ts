@@ -12,6 +12,7 @@ export const processosTable = pgTable("processos", {
   assunto: text("assunto"),
   tribunal: text("tribunal"),
   classe: text("classe"),
+  financeira: text("financeira"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

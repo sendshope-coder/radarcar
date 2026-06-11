@@ -1,0 +1,27 @@
+Atualize o motor de busca e a inteligência do nosso ecossistema no Replit (arquivos `main.py` e `templates/index.html`) para focar estrategicamente na captação de caminhões e veículos pesados de alto valor. Para isso, vamos registrar e monitorar os CNPJs e nomes das principais financeiras do setor.
+
+### 1. Banco de Dados de Financeiras Alvo (Pesados)
+Insira uma lista estruturada no backend para identificar os processos movidos por estes players específicos:
+
+* BANCO SCANIA S.A. -> CNPJ: 60.448.339/0001-90
+* BANCO MERCEDES-BENZ DO BRASIL S/A -> CNPJ: 60.814.191/0001-57
+* BANCO VOLVO BRASIL S.A. -> CNPJ: 06.183.357/0001-52 (ou Volvo Administradora: 03.143.080/0001-34)
+* BANCO VOLKSWAGEN S.A. -> CNPJ: 59.109.165/0001-49
+* BANCO CNH INDUSTRIAL CAPITAL S.A. (Iveco) -> CNPJ: 03.206.347/0001-82
+* BANCO DAYCOVAL S.A. -> CNPJ: 62.232.889/0001-90
+* SANTANDER FINANCIAMENTOS -> CNPJ: 07.707.650/0001-10
+* BANCO BRADESCO FINANCIAMENTOS S.A. -> CNPJ: 07.258.111/0001-53 (ou Banco: 60.746.948/0001-12)
+* BANCO SAFRA S.A. -> CNPJ: 58.160.771/0001-28
+* BANCO ITAUCARD S.A. -> CNPJ: 17.197.985/0001-03
+
+### 2. Otimização da Query do DataJud (Backend)
+* Ajuste a função de sincronização periódica no `main.py` para que a query do Elasticsearch na API do CNJ busque por processos que contenham a classe "Busca e Apreensão" ou "Alienação Fiduciária".
+* Adicione filtros de texto na busca (should/match_phrase) para capturar os nomes dessas montadoras (Scania, Volvo, Mercedes, Iveco, Volkswagen, Daycoval) nos campos de texto disponíveis do processo.
+* Mantenha a regra de segurança `onConflictDoUpdate` no SQLite para evitar qualquer duplicidade ao salvar os novos registros encontrados.
+
+### 3. Inteligência de Tagueamento no Frontend
+* Altere a rota de entrega de dados (`/api/processos`) ou a lógica do frontend para analisar o texto do processo (`orgaoJulgador.nome`, `assunto` ou dados da financeira).
+* Se o processo for de um banco de montadora, o card na lista do aplicativo deve ganhar uma TAG visual destacada (ex: um badge com fundo colorido estilo `bg-amber-500/20 text-amber-400`) identificando a marca. Exemplos: [Pesado — Scania], [Pesado — Volvo], [Pesado — Daycoval].
+* Garanta que a barra de pesquisa local criada no topo também consiga filtrar por essas tags ou pelos nomes dos bancos instantaneamente.
+
+Após aplicar as alterações nos arquivos, reinicie o servidor do app para forçar a nova sincronização em background e carregar as novas oportunidades na tela.
