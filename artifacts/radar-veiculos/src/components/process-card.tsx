@@ -14,7 +14,9 @@ function formatDate(raw: string | null | undefined): string {
       ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`
       : raw.split("T")[0];
     const parsed = parseISO(normalized);
-    return isValid(parsed) ? format(parsed, "dd MMM yyyy", { locale: ptBR }) : "Data indisponível";
+    const year = parsed.getFullYear();
+    if (!isValid(parsed) || year < 1990 || year > 2030) return "Data inválida";
+    return format(parsed, "dd MMM yyyy", { locale: ptBR });
   } catch {
     return "Data indisponível";
   }

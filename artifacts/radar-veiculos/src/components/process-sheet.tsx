@@ -26,7 +26,9 @@ function formatDate(raw: string | null | undefined, pattern = "dd 'de' MMMM 'de'
       ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`
       : raw.split("T")[0];
     const parsed = parseISO(normalized);
-    return isValid(parsed) ? format(parsed, pattern, { locale: ptBR }) : "Data indisponível";
+    const year = parsed.getFullYear();
+    if (!isValid(parsed) || year < 1990 || year > 2030) return "Data inválida";
+    return format(parsed, pattern, { locale: ptBR });
   } catch {
     return "Data indisponível";
   }
@@ -171,11 +173,12 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
               {(() => {
                 const court = getCourtUrl(processo.uf, processo.numero);
                 return (
-                  <button
-                    type="button"
+                  <a
+                    href={court.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => window.open(court.url, "_blank", "noopener,noreferrer")}
-                    className="flex items-center justify-between w-full gap-4 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 active:bg-primary/30 px-5 py-4 transition-colors group cursor-pointer"
+                    className="flex items-center justify-between w-full gap-4 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 active:bg-primary/30 px-5 py-4 transition-colors group cursor-pointer no-underline"
                   >
                     <div className="flex flex-col gap-0.5 text-left">
                       <span className="text-[10px] uppercase tracking-widest font-bold text-primary/70">
@@ -191,7 +194,7 @@ export function ProcessSheet({ processoId, open, onOpenChange }: ProcessSheetPro
                     <div className="shrink-0 p-2.5 rounded-lg bg-primary/20 text-primary group-hover:bg-primary/30 transition-colors">
                       <ExternalLink size={20} strokeWidth={2.5} />
                     </div>
-                  </button>
+                  </a>
                 );
               })()}
 

@@ -26,27 +26,52 @@ export const FINANCEIRAS = [
   { nome: "Itaú",          termos: ["BANCO ITAUCARD", "ITAUCARD", "ITAÚ UNIBANCO"] },
 ];
 
-// Build a reusable class filter (Busca e Apreensão OR Alienação Fiduciária)
+// Classes judiciais relevantes para veículos pesados: busca/apreensão, fiduciária,
+// bloqueio Renajud, restrição de circulação e alienação fiduciária
 const classeFilter = {
   bool: {
     should: [
       { match_phrase: { "classe.nome": "Busca e Apreensão" } },
       { match_phrase: { "classe.nome": "Busca e Apreensão em Alienação Fiduciária" } },
       { match_phrase: { "classe.nome": "Alienação Fiduciária" } },
+      { match_phrase: { "classe.nome": "Restrição de Circulação" } },
+      { match_phrase: { "classe.nome": "Bloqueio" } },
+      { match_phrase: { "classe.nome": "Ação de Depósito" } },
     ],
     minimum_should_match: 1,
   },
 };
 
-// General payload — fetches all Busca/Apreensão + Alienação Fiduciária from last 30d
+// Assuntos relevantes: fiduciária, Renajud, veículos, bloqueio judicial
+const assuntoFilter = {
+  bool: {
+    should: [
+      { match_phrase: { "assuntos.nome": "Alienação Fiduciária" } },
+      { match_phrase: { "assuntos.nome": "Busca e Apreensão" } },
+      { match_phrase: { "assuntos.nome": "Renajud" } },
+      { match_phrase: { "assuntos.nome": "Veículos" } },
+      { match_phrase: { "assuntos.nome": "Restrição Judicial" } },
+      { match_phrase: { "assuntos.nome": "Contratos Bancários" } },
+      { match_phrase: { "assuntos.nome": "Espécies de Títulos de Crédito" } },
+    ],
+    minimum_should_match: 1,
+  },
+};
+
+// General payload — últimos 60 dias, classes relevantes OU assuntos relevantes
+// size 100 por UF para maximizar cobertura
 const MAIN_PAYLOAD = {
-  size: 50,
+  size: 100,
   query: {
     bool: {
       must: [
-        { range: { dataAjuizamento: { gte: "now-30d/d" } } },
-        classeFilter,
+        { range: { dataAjuizamento: { gte: "now-60d/d" } } },
       ],
+      should: [
+        classeFilter,
+        assuntoFilter,
+      ],
+      minimum_should_match: 1,
     },
   },
   sort: [{ dataAjuizamento: { order: "desc" } }],

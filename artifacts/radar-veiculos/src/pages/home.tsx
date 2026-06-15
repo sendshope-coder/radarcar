@@ -29,6 +29,18 @@ function matchesSearch(p: Processo, term: string): boolean {
   );
 }
 
+// Extract year from raw dataAjuizamento string (compact 14-digit or ISO)
+function extractYear(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, "");
+  const year = parseInt(digits.slice(0, 4), 10);
+  return Number.isFinite(year) ? year : null;
+}
+
+function isValidYear(year: number | null): boolean {
+  return year !== null && year >= 1990 && year <= 2030;
+}
+
 export default function Home() {
   const [selectedUf, setSelectedUf] = useState<ListProcessosUf | "">("");
   const [selectedProcessoId, setSelectedProcessoId] = useState<number | null>(null);
@@ -47,7 +59,20 @@ export default function Home() {
 
   const filtered = useMemo(() => {
     if (!listData?.processos) return [];
-    return listData.processos.filter((p) => matchesSearch(p, searchTerm));
+
+    const matched = listData.processos.filter((p) => matchesSearch(p, searchTerm));
+
+    // Sort: valid recent dates first (desc), invalid/future dates at the bottom
+    return [...matched].sort((a, b) => {
+      const yearA = extractYear(a.dataAjuizamento);
+      const yearB = extractYear(b.dataAjuizamento);
+      const validA = isValidYear(yearA);
+      const validB = isValidYear(yearB);
+      if (validA && !validB) return -1;
+      if (!validA && validB) return 1;
+      // Both valid or both invalid — sort by raw string desc (lexicographic works for compact YYYY... format)
+      return (b.dataAjuizamento ?? "").localeCompare(a.dataAjuizamento ?? "");
+    });
   }, [listData?.processos, searchTerm]);
 
   const syncMutation = useTriggerSync({
